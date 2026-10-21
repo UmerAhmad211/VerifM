@@ -2,24 +2,6 @@ theory M_Lexer
   imports Main
 begin
 
-definition ends_with :: "string \<Rightarrow> string \<Rightarrow> bool" where
-"ends_with suf s \<longleftrightarrow> (drop (length s - length suf) s = suf \<and> length s \<ge> length suf)"
-
-definition is_corre_file_ext :: "string \<Rightarrow> bool" where
-"is_corre_file_ext file_path = ends_with ''.M'' file_path"
-
-lemma ends_with_eval_corre_file_name: "is_corre_file_ext ''main.M''"
-  unfolding is_corre_file_ext_def ends_with_def
-  by eval
-
-lemma ends_with_eval_neg_file_name: "\<not> is_corre_file_ext ''main.TXT''"
-  unfolding is_corre_file_ext_def ends_with_def
-  by eval
-
-lemma ends_with_suff_file_name: "\<not> is_corre_file_ext ''go''"
-  unfolding is_corre_file_ext_def ends_with_def
-  by eval
-
 datatype token =
     TokIf
   | TokElse
@@ -55,5 +37,89 @@ datatype token =
   | TokSemicolon   (* ; *)
   | TokComma       (* , *)
   | TokError string
+
+definition is_digit :: "char \<Rightarrow> bool" where
+"is_digit c \<longleftrightarrow> c \<in> set ''0123456789''"
+
+definition is_alpha :: "char \<Rightarrow> bool" where
+"is_alpha c \<longleftrightarrow> ((nat (of_char (CHR ''a''))) \<le> (nat (of_char c)) \<and>
+   (nat (of_char c)) \<le> (nat (of_char (CHR ''z'')))) \<or>
+   ((nat (of_char (CHR ''A''))) \<le> (nat (of_char c)) \<and> 
+   (nat (of_char c)) \<le> (nat (of_char (CHR ''Z''))))"
+
+definition is_ident_start :: "char \<Rightarrow> bool" where
+"is_ident_start c \<longleftrightarrow> is_alpha c \<or> c = CHR ''_''"
+
+definition is_ident_char :: "char \<Rightarrow> bool" where
+"is_ident_char c \<longleftrightarrow> is_ident_start c \<or> is_digit c"
+
+definition is_escapes :: "char \<Rightarrow> bool" where
+"is_escapes c \<longleftrightarrow> c \<in> {CHR '' '', char_of (10::nat)}"
+
+definition lookup_keyword :: "string \<Rightarrow> token" where
+"lookup_keyword s = 
+  (if s = ''if'' then TokIf
+   else if s = ''else'' then TokElse
+   else if s = ''for'' then TokFor
+   else if s = ''var'' then TokVar
+   else TokIdent s)"
+
+fun string_to_nat_conv :: "nat \<Rightarrow> string \<Rightarrow> nat" where
+ "string_to_nat_conv acc [] = acc"
+|"string_to_nat_conv acc (c # cs) = string_to_nat_conv (acc * 10 + (of_char c - of_char (CHR ''0''))) cs"
+
+definition int_string_to_int :: "string \<Rightarrow> int" where
+"int_string_to_int s = int (string_to_nat_conv 0 s)"
+
+function tokenize :: "string \<Rightarrow> token list" where
+ "tokenize [] = []"
+|"tokenize (c # cs) = (if is_escapes c then tokenize cs
+  else if c = CHR ''/'' \<and> cs \<noteq> [] \<and> hd cs = CHR ''/'' 
+    then tokenize (dropWhile (\<lambda>ch. ch \<noteq> CHR ''\<newline>'') cs)
+  else if c = CHR ''='' \<and> cs \<noteq> [] \<and> hd cs = CHR ''=''
+    then TokEq # tokenize (tl cs)
+  else if c = CHR ''!'' \<and> cs \<noteq> [] \<and> hd cs = CHR ''=''
+    then TokNeq # tokenize (tl cs)
+  else if c = CHR ''<'' \<and> cs \<noteq> [] \<and> hd cs = CHR ''=''
+    then TokLeq # tokenize (tl cs)
+  else if c = CHR ''>'' \<and> cs \<noteq> [] \<and> hd cs = CHR ''=''
+    then TokGeq # tokenize (tl cs)
+  else if c = CHR ''&'' \<and> cs \<noteq> [] \<and> hd cs = CHR ''&''
+    then TokAnd # tokenize (tl cs)
+  else if c = CHR ''|'' \<and> cs \<noteq> [] \<and> hd cs = CHR ''|''
+    then TokOr # tokenize (tl cs)
+  else if c = CHR ''<'' \<and> cs \<noteq> [] \<and> hd cs = CHR ''<''
+    then TokShl # tokenize (tl cs)
+  else if c = CHR ''>'' \<and> cs \<noteq> [] \<and> hd cs = CHR ''>''
+    then TokShr # tokenize (tl cs)
+  else if c = CHR ''+'' then TokPlus # tokenize cs
+  else if c = CHR ''-'' then TokMinus # tokenize cs
+  else if c = CHR ''*'' then TokStar # tokenize cs
+  else if c = CHR ''/'' then TokSlash # tokenize cs
+  else if c = CHR ''%'' then TokMod # tokenize cs
+  else if c = CHR ''&'' then TokAmp # tokenize cs
+  else if c = CHR ''|'' then TokPipe # tokenize cs
+  else if c = CHR ''^'' then TokCaret # tokenize cs
+  else if c = CHR ''!'' then TokNot # tokenize cs
+  else if c = CHR ''='' then TokAssign # tokenize cs
+  else if c = CHR ''<'' then TokLt # tokenize cs
+  else if c = CHR ''>'' then TokGt # tokenize cs
+  else if c = CHR ''('' then TokLParen # tokenize cs
+  else if c = CHR '')'' then TokRParen # tokenize cs
+  else if c = CHR ''{'' then TokLBrace # tokenize cs
+  else if c = CHR ''}'' then TokRBrace # tokenize cs
+  else if c = CHR '';'' then TokSemicolon # tokenize cs
+  else if c = CHR '','' then TokComma # tokenize cs
+  else if is_ident_start c
+    then let rest = dropWhile is_ident_char (c # cs);
+             kw_id = takeWhile is_ident_char (c # cs)
+         in lookup_keyword kw_id # tokenize rest
+  else if is_digit c 
+    then let rest = dropWhile is_digit (c # cs);
+             num_str = takeWhile is_digit (c # cs)
+         in TokInt (int_string_to_int num_str) # tokenize rest
+  else [TokError (c # [])])"
+  by pat_completeness auto
+
 
 end
