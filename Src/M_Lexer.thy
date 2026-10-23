@@ -7,6 +7,7 @@ datatype token =
   | TokElse
   | TokFor
   | TokVar
+  | TokFun
   | TokIdent string
   | TokInt int
   | TokBool bool
@@ -42,10 +43,7 @@ definition is_digit :: "char \<Rightarrow> bool" where
 "is_digit c \<longleftrightarrow> c \<in> set ''0123456789''"
 
 definition is_alpha :: "char \<Rightarrow> bool" where
-"is_alpha c \<longleftrightarrow> ((nat (of_char (CHR ''a''))) \<le> (nat (of_char c)) \<and>
-   (nat (of_char c)) \<le> (nat (of_char (CHR ''z'')))) \<or>
-   ((nat (of_char (CHR ''A''))) \<le> (nat (of_char c)) \<and> 
-   (nat (of_char c)) \<le> (nat (of_char (CHR ''Z''))))"
+  "is_alpha c \<longleftrightarrow> c \<in> set ''abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ''"
 
 definition is_ident_start :: "char \<Rightarrow> bool" where
 "is_ident_start c \<longleftrightarrow> is_alpha c \<or> c = CHR ''_''"
@@ -62,6 +60,7 @@ definition lookup_keyword :: "string \<Rightarrow> token" where
    else if s = ''else'' then TokElse
    else if s = ''for'' then TokFor
    else if s = ''var'' then TokVar
+   else if s = ''fun'' then TokFun
    else TokIdent s)"
 
 fun string_to_nat_conv :: "nat \<Rightarrow> string \<Rightarrow> nat" where
@@ -121,5 +120,11 @@ function tokenize :: "string \<Rightarrow> token list" where
   else [TokError (c # [])])"
   by pat_completeness auto
 
+lemma is_ident_start_imp_char [simp]:
+  "is_ident_start c \<Longrightarrow> is_ident_char c"
+  by (simp add: is_ident_char_def)
+
+termination tokenize
+  by (relation "measure length") (auto simp: length_dropWhile_le less_Suc_eq_le)
 
 end
