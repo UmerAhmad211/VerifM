@@ -9,7 +9,7 @@ datatype token =
   | TokVar
   | TokFun
   | TokIdent string
-  | TokInt int
+  | TokInt nat
   | TokBool bool
   | TokPlus        (* + *)
   | TokMinus       (* - *)
@@ -52,7 +52,7 @@ definition is_ident_char :: "char \<Rightarrow> bool" where
 "is_ident_char c \<longleftrightarrow> is_ident_start c \<or> is_digit c"
 
 definition is_escapes :: "char \<Rightarrow> bool" where
-"is_escapes c \<longleftrightarrow> c \<in> {CHR '' '', char_of (10::nat)}"
+"is_escapes c \<longleftrightarrow> c \<in> {CHR '' '', CHR ''\<newline>'', char_of(9::nat), char_of(13::nat)}"
 
 definition lookup_keyword :: "string \<Rightarrow> token" where
 "lookup_keyword s = 
@@ -61,14 +61,13 @@ definition lookup_keyword :: "string \<Rightarrow> token" where
    else if s = ''for'' then TokFor
    else if s = ''var'' then TokVar
    else if s = ''fun'' then TokFun
+   else if s = ''true'' then TokBool True
+   else if s = ''false'' then TokBool False
    else TokIdent s)"
 
 fun string_to_nat_conv :: "nat \<Rightarrow> string \<Rightarrow> nat" where
  "string_to_nat_conv acc [] = acc"
 |"string_to_nat_conv acc (c # cs) = string_to_nat_conv (acc * 10 + (of_char c - of_char (CHR ''0''))) cs"
-
-definition int_string_to_int :: "string \<Rightarrow> int" where
-"int_string_to_int s = int (string_to_nat_conv 0 s)"
 
 function tokenize :: "string \<Rightarrow> token list" where
  "tokenize [] = []"
@@ -116,15 +115,19 @@ function tokenize :: "string \<Rightarrow> token list" where
   else if is_digit c 
     then let rest = dropWhile is_digit (c # cs);
              num_str = takeWhile is_digit (c # cs)
-         in TokInt (int_string_to_int num_str) # tokenize rest
+         in TokInt (string_to_nat_conv 0 num_str) # tokenize rest
   else [TokError (c # [])])"
   by pat_completeness auto
 
-lemma is_ident_start_imp_char [simp]:
+lemma is_ident_start_imp_char:
   "is_ident_start c \<Longrightarrow> is_ident_char c"
   by (simp add: is_ident_char_def)
 
 termination tokenize
-  by (relation "measure length") (auto simp: length_dropWhile_le less_Suc_eq_le)
+  by (relation "measure length") (auto simp: length_dropWhile_le less_Suc_eq_le is_ident_start_imp_char)
+
+value "tokenize ''fun umer()elseif''"
+
+export_code tokenize in OCaml
 
 end
